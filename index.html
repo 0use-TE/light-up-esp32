@@ -422,7 +422,7 @@ function updTags(t) {
 }
 let lastSub = '', lastLog = -1;
 function updHud(t) {
-  const c = CHAPS.filter(c => c[0] <= t).at(-1); $('#chap b').textContent = c[1]; $('#chap span').textContent = c[2];
+  const c = CHAPS.findLast(c => c[0] <= t) ?? CHAPS[0]; $('#chap b').textContent = c[1]; $('#chap span').textContent = c[2];
   $('#chap').style.opacity = t < 5.6 ? 0 : 1;
   $('#title').style.opacity = win(t, .4, 5.4, .8);
   const s = SUBS.find(s => t >= s[0] && t < s[1]);
@@ -502,7 +502,8 @@ addEventListener('pointermove', () => { idleT = performance.now(); ctrl.classLis
 window.__seek = x => { t = x; playing = false; update(t); composer.render(); };
 
 function frame(now) {
-  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  // 首帧的 rAF 时间戳可能早于加载时的 performance.now()，夹到 ≥0，避免 t 变成负数
+  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
   if (playing) { t += dt; if (t >= DUR) { t = DUR; setPlaying(false); } }
   if (free) controls.update();
   update(t);
