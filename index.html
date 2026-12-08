@@ -471,6 +471,8 @@ function update(t) {
   // 爆炸时稍微打暗主光，营造戏剧感
   key.intensity = 2.1 - .5 * win(t, 6.5, 10.5, 1.2);
   if (!free) { camAt(t, camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); controls.target.copy(camLook); }
+  // 标签投影前先刷新本帧的世界矩阵，否则 project() 用的是上一帧的相机，运镜时标签会抖
+  scene.updateMatrixWorld(); camera.updateMatrixWorld();
   updTags(t); updHud(t);
 }
 
@@ -502,8 +504,8 @@ window.__seek = x => { t = x; playing = false; update(t); composer.render(); };
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (playing) { t += dt; if (t >= DUR) { t = DUR; setPlaying(false); } }
-  update(t);
   if (free) controls.update();
+  update(t);
   composer.render();
   $('#trk').style.width = (t / DUR * 100) + '%'; scrub.value = t; $('#time').textContent = `${fmt(t)} / ${fmt(DUR)}`;
   ctrl.classList.toggle('idle', playing && now - idleT > 2600);
