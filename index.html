@@ -142,9 +142,11 @@ const win = (t, a, b, f = .35) => clamp(Math.min((t - a) / f, (b - t) / f));   /
 /* ───────── 渲染器 / 场景 ───────── */
 const canvas = $('#c');
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); }
+// 手机：降低像素比、阴影贴图分辨率，避免 GPU 跑不动
+const MOBILE = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, preserveDrawingBuffer: !MOBILE, powerPreference: 'high-performance' }); }
 catch (e) { $('#load').innerHTML = '<div>这个浏览器无法启动 WebGL 3D。请换用 Chrome / Edge / Safari，并打开硬件加速。</div>'; throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.25 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -156,7 +158,7 @@ scene.environmentIntensity = 0.55;
 const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 2000);
 
 const key = new THREE.DirectionalLight(0xfff0dc, 2.6); key.position.set(40, 90, 50); key.castShadow = true;
-Object.assign(key.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 260 }); key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 260 }); key.shadow.mapSize.setScalar(MOBILE ? 1024 : 2048); key.shadow.bias = -0.0004; key.shadow.radius = 4;
 scene.add(key);
 const rim = new THREE.DirectionalLight(0x6fb6ff, 1.6); rim.position.set(-60, 40, -70); scene.add(rim);
 const rim2 = new THREE.DirectionalLight(0xffb36b, 0.7); rim2.position.set(80, 20, -40); scene.add(rim2);
@@ -422,7 +424,7 @@ function updTags(t) {
 }
 let lastSub = '', lastLog = -1;
 function updHud(t) {
-  const c = CHAPS.findLast(c => c[0] <= t) ?? CHAPS[0]; $('#chap b').textContent = c[1]; $('#chap span').textContent = c[2];
+  let c = CHAPS[0]; for (const x of CHAPS) if (x[0] <= t) c = x; $('#chap b').textContent = c[1]; $('#chap span').textContent = c[2];
   $('#chap').style.opacity = t < 5.6 ? 0 : 1;
   $('#title').style.opacity = win(t, .4, 5.4, .8);
   const s = SUBS.find(s => t >= s[0] && t < s[1]);
@@ -501,19 +503,24 @@ let idleT = 0; const ctrl = $('#ctrl');
 addEventListener('pointermove', () => { idleT = performance.now(); ctrl.classList.remove('idle'); });
 window.__seek = x => { t = x; playing = false; update(t); composer.render(); };
 
+let errLogged = false;
 function frame(now) {
+  // 先排下一帧：即使本帧某处抛错，动画也不会停在原地
+  requestAnimationFrame(frame);
   // 首帧的 rAF 时间戳可能早于加载时的 performance.now()，夹到 ≥0，避免 t 变成负数
-  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
+  const dt = Math.max(0, Math.min(.25, (now - last) / 1000)); last = now;
   if (playing) { t += dt; if (t >= DUR) { t = DUR; setPlaying(false); } }
-  if (free) controls.update();
-  update(t);
-  composer.render();
+  try {
+    if (free) controls.update();
+    update(t);
+    composer.render();
+  } catch (e) { if (!errLogged) { errLogged = true; console.error(e); } }
   $('#trk').style.width = (t / DUR * 100) + '%'; scrub.value = t; $('#time').textContent = `${fmt(t)} / ${fmt(DUR)}`;
   ctrl.classList.toggle('idle', playing && now - idleT > 2600);
-  requestAnimationFrame(frame);
 }
-update(t); composer.render();
+try { update(t); composer.render(); } catch (e) { console.error(e); }
 $('#load').classList.add('gone');
+last = performance.now();
 requestAnimationFrame(frame);
 </script>
 </body>
